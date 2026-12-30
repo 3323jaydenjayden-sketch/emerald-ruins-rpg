@@ -1,13 +1,17 @@
-// HUD、對話打字機、覆蓋畫面、多點觸控虛擬十字鍵與鍵盤綁定
+// HUD、武器圖示、對話打字機、全螢幕世界地圖、透明多點觸控按鍵與鍵盤綁定
 import { audio } from './audio.js';
 import { GAME_STATE } from './config.js';
+import { drawWeaponIcon } from './sprites.js';
 
 export class UIController {
   constructor(handlers) {
     this.handlers = handlers;
+    this.lastWeaponId = '';
 
     this.el = {
+      shell: document.getElementById('game-shell'),
       hud: document.getElementById('hud'),
+      touchLayer: document.getElementById('touch-layer'),
       hpFill: document.getElementById('hp-fill'),
       hpText: document.getElementById('hp-text'),
       statLv: document.getElementById('stat-lv'),
@@ -15,8 +19,10 @@ export class UIController {
       statCoin: document.getElementById('stat-coin'),
       statKey: document.getElementById('stat-key'),
       statPot: document.getElementById('stat-pot'),
+      weaponIcon: document.getElementById('weapon-icon-canvas'),
       statWeapon: document.getElementById('stat-weapon'),
       explorePct: document.getElementById('explore-pct'),
+      minimapBtn: document.getElementById('minimap-btn'),
       bossHud: document.getElementById('boss-hud'),
       bossFill: document.getElementById('boss-fill'),
       toast: document.getElementById('toast'),
@@ -28,9 +34,16 @@ export class UIController {
       saveSummary: document.getElementById('save-summary'),
       btnContinue: document.getElementById('btn-continue'),
       btnNewGame: document.getElementById('btn-new-game'),
+      mapOverlay: document.getElementById('map-overlay'),
+      btnMapClose: document.getElementById('btn-map-close'),
+      btnMapResume: document.getElementById('btn-map-resume'),
+      mapExploreLabel: document.getElementById('map-explore-label'),
+      mapChestLabel: document.getElementById('map-chest-label'),
+      mapKeyLabel: document.getElementById('map-key-label'),
       menuOverlay: document.getElementById('menu-overlay'),
       menuStats: document.getElementById('menu-stats'),
       menuGoalText: document.getElementById('menu-goal-text'),
+      btnMenuMap: document.getElementById('btn-menu-map'),
       btnMenuHeal: document.getElementById('btn-menu-heal'),
       btnMenuSave: document.getElementById('btn-menu-save'),
       btnMenuResume: document.getElementById('btn-menu-resume'),
@@ -46,18 +59,16 @@ export class UIController {
       btnSave: document.getElementById('btn-save'),
       btnMenu: document.getElementById('btn-menu'),
       btnMute: document.getElementById('btn-mute'),
+      btnFullscreen: document.getElementById('btn-fullscreen'),
       dpad: document.getElementById('dpad'),
       btnA: document.getElementById('btn-a'),
       btnB: document.getElementById('btn-b'),
-      handheld: document.getElementById('handheld'),
     };
 
-    // 多點觸控方向狀態
     this.touchVec = { x: 0, y: 0 };
     this.dpadPointerId = null;
     this.keyDirs = new Set();
 
-    // 對話打字機狀態
     this.dialogQueue = [];
     this.dialogSpeaker = '';
     this.dialogFullText = '';
@@ -72,9 +83,29 @@ export class UIController {
     this._bindDpad();
     this._bindKeyboard();
     this.updateMuteButton();
+    this._bindFullscreen();
 
-    // 防止長按跳出系統右鍵或選單
-    this.el.handheld.addEventListener('contextmenu', (e) => e.preventDefault());
+    this.el.shell.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
+
+  _bindFullscreen() {
+    const syncFsLabel = () => {
+      const isFs = Boolean(document.fullscreenElement);
+      this.el.btnFullscreen.textContent = isFs ? '退出' : '全螢幕';
+    };
+    document.addEventListener('fullscreenchange', syncFsLabel);
+    this.el.btnFullscreen.addEventListener('click', (e) => {
+      e.preventDefault();
+      audio.unlock();
+      audio.uiClick();
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen?.().catch(() => {
+          this.showToast('此瀏覽器不支援自動全螢幕', 1.6);
+        });
+      } else {
+        document.exitFullscreen?.().catch(() => {});
+      }
+    });
   }
 
   _bindButtons() {
@@ -89,6 +120,31 @@ export class UIController {
       unlock();
       audio.uiClick();
       this.handlers.onNewGame?.();
+    });
+    this.el.minimapBtn.addEventListener('click', () => {
+      unlock();
+      this.handlers.onToggleMap?.();
+    });
+    this.el.btnMapClose.addEventListener('click', () => {
+      unlock();
+      audio.uiClick();
+      this.handlers.onResume?.();
+    });
+    this.el.btnMapResume.addEventListener('click', () => {
+      unlock();
+      audio.uiClick();
+      this.handlers.onResume?.();
+    });
+    this.el.mapOverlay.addEventListener('click', (e) => {
+      if (e.target === this.el.mapOverlay) {
+        audio.uiClick();
+        this.handlers.onResume?.();
+      }
+    });
+    this.el.btnMenuMap.addEventListener('click', () => {
+      unlock();
+      audio.uiClick();
+      this.handlers.onToggleMap?.();
     });
     this.el.btnMenuHeal.addEventListener('click', () => {
       unlock();
@@ -145,7 +201,6 @@ export class UIController {
       this.updateMuteButton();
     });
 
-    // A 鍵與 B 鍵支援獨立多點觸控（可邊按十字鍵邊連點攻擊/喝藥）
     const bindActionBtn = (btn, cb) => {
       const activeIds = new Set();
       btn.addEventListener('pointerdown', (e) => {
@@ -205,7 +260,6 @@ export class UIController {
         return;
       }
 
-      // 8 方向平滑量化，讓拇指斜滑也精準跟手
       const nx = dx / dist;
       const ny = dy / dist;
       const threshold = 0.36;
@@ -232,7 +286,7 @@ export class UIController {
       try {
         dpad.setPointerCapture(e.pointerId);
       } catch {
-        // ignore if unsupported
+        // ignore
       }
       updateFromPoint(e.clientX, e.clientY);
     });
@@ -279,6 +333,9 @@ export class UIController {
       } else if (e.code === 'KeyE' || e.code === 'KeyB' || e.code === 'KeyK') {
         e.preventDefault();
         this.handlers.onButtonB?.();
+      } else if (e.code === 'Tab' || e.code === 'KeyQ') {
+        e.preventDefault();
+        this.handlers.onToggleMap?.();
       } else if (e.code === 'KeyM') {
         audio.toggleMute();
         this.updateMuteButton();
@@ -288,9 +345,7 @@ export class UIController {
     });
 
     window.addEventListener('keyup', (e) => {
-      if (dirMap[e.code]) {
-        this.keyDirs.delete(dirMap[e.code]);
-      }
+      if (dirMap[e.code]) this.keyDirs.delete(dirMap[e.code]);
     });
 
     window.addEventListener('blur', () => {
@@ -308,9 +363,7 @@ export class UIController {
     if (this.keyDirs.has('up')) y -= 1;
     if (this.keyDirs.has('down')) y += 1;
     const len = Math.hypot(x, y);
-    if (len > 1) {
-      return { x: x / len, y: y / len };
-    }
+    if (len > 1) return { x: x / len, y: y / len };
     return { x, y };
   }
 
@@ -331,8 +384,14 @@ export class UIController {
     this.el.statCoin.textContent = `G ${player.coins}`;
     this.el.statKey.textContent = `鑰 ${player.keys}`;
     this.el.statPot.textContent = `藥 ${player.potions}`;
+
     const w = player.getWeapon();
     this.el.statWeapon.textContent = `${w.name} · ATK ${player.getAtk()}`;
+    if (this.lastWeaponId !== w.id) {
+      this.lastWeaponId = w.id;
+      drawWeaponIcon(this.el.weaponIcon, w);
+    }
+
     this.el.explorePct.textContent = `${explorePct}%`;
 
     if (boss && boss.alive) {
@@ -400,7 +459,7 @@ export class UIController {
     }
     if (inDialog && this.dialogShownChars < this.dialogFullText.length) {
       this.dialogTimer += dt;
-      const charsPerSec = 36;
+      const charsPerSec = 38;
       const step = Math.floor(this.dialogTimer * charsPerSec);
       if (step > 0) {
         this.dialogTimer -= step / charsPerSec;
@@ -413,10 +472,13 @@ export class UIController {
 
   syncState(state, extra = {}) {
     this.el.titleOverlay.classList.toggle('hidden', state !== GAME_STATE.TITLE);
+    this.el.mapOverlay.classList.toggle('hidden', state !== GAME_STATE.MAP);
     this.el.menuOverlay.classList.toggle('hidden', state !== GAME_STATE.MENU);
     this.el.gameoverOverlay.classList.toggle('hidden', state !== GAME_STATE.GAMEOVER);
     this.el.victoryOverlay.classList.toggle('hidden', state !== GAME_STATE.VICTORY);
     this.el.hud.classList.toggle('hidden', state === GAME_STATE.TITLE);
+    this.el.touchLayer.classList.toggle('hidden', state !== GAME_STATE.PLAYING);
+
     if (state !== GAME_STATE.DIALOG) {
       this.el.dialogBox.classList.add('hidden');
     }
@@ -434,18 +496,24 @@ export class UIController {
       }
     }
 
+    if (state === GAME_STATE.MAP && extra.player && extra.chestStats) {
+      this.el.mapExploreLabel.textContent = `探索進度 ${extra.explorePct}%`;
+      this.el.mapChestLabel.textContent = `寶箱 ${extra.chestStats.opened}/${extra.chestStats.total}`;
+      this.el.mapKeyLabel.textContent = `鑰匙 ${extra.player.keys}`;
+    }
+
     if (state === GAME_STATE.MENU && extra.player) {
       const p = extra.player;
-      const timeText = formatTime(extra.playTime || 0);
+      const chest = extra.chestStats || { opened: 0, total: 0 };
       this.el.menuStats.innerHTML = `
         <div class="menu-stat-item">等級：LV ${p.level}</div>
         <div class="menu-stat-item">攻擊：${p.getAtk()}</div>
         <div class="menu-stat-item">生命：${p.hp}/${p.maxHp}</div>
+        <div class="menu-stat-item">武器：${p.getWeapon().name}</div>
         <div class="menu-stat-item">藥水：${p.potions} 瓶</div>
         <div class="menu-stat-item">鑰匙：${p.keys} 把</div>
-        <div class="menu-stat-item">金幣：${p.coins} G</div>
+        <div class="menu-stat-item">寶箱：${chest.opened}/${chest.total}</div>
         <div class="menu-stat-item">探索：${extra.explorePct}%</div>
-        <div class="menu-stat-item">耗時：${timeText}</div>
       `;
       this.el.menuGoalText.textContent = extra.goalText || '集齊古紋鑰匙，開啟北方祭壇擊敗巨像。';
     }
@@ -456,10 +524,11 @@ export class UIController {
 
     if (state === GAME_STATE.VICTORY && extra.player) {
       const p = extra.player;
+      const chest = extra.chestStats || { opened: 0, total: 0 };
       this.el.victoryStats.innerHTML = `
         <div class="menu-stat-item">最終等級：LV ${p.level}</div>
         <div class="menu-stat-item">探索進度：${extra.explorePct}%</div>
-        <div class="menu-stat-item">收集金幣：${p.coins} G</div>
+        <div class="menu-stat-item">寶箱收集：${chest.opened}/${chest.total}</div>
         <div class="menu-stat-item">冒險耗時：${formatTime(extra.playTime || 0)}</div>
       `;
     }

@@ -142,7 +142,13 @@ export class CombatSystem {
         crit ? '#ffea66' : '#ffffff',
         crit ? 9 : 8
       );
-      this.spawnBurst(enemy.x, enemy.y, crit ? '#ffe875' : '#d8f5d6', crit ? 10 : 6, 55);
+      this.spawnBurst(
+        enemy.x,
+        enemy.y,
+        crit ? '#ffe875' : weapon.spark || '#d8f5d6',
+        crit ? 12 : 8,
+        crit ? 62 : 54
+      );
       this.addShake(crit ? 2.8 : 1.6, 0.1);
       audio.enemyHit();
 

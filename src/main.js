@@ -1,7 +1,7 @@
-// 遊戲主程式：狀態機、動態畫布比例、主迴圈、互動流程與自動存檔整合
+// 遊戲主程式：全螢幕 2× 精細像素渲染、狀態機、可點擊世界地圖與自動存檔
 import { audio } from './audio.js';
 import { CombatSystem } from './combat.js';
-import { GAME_STATE, TILE, TILE_SIZE, WEAPONS } from './config.js';
+import { GAME_STATE, RENDER_SCALE, TILE, TILE_SIZE, WEAPONS } from './config.js';
 import { GameMap } from './map.js';
 import { Player } from './player.js';
 import { drawEnemy, drawPlayer } from './sprites.js';
@@ -12,6 +12,8 @@ const canvas = document.getElementById('game-canvas');
 const ctx = canvas.getContext('2d', { alpha: false });
 const miniCanvas = document.getElementById('minimap-canvas');
 const miniCtx = miniCanvas.getContext('2d');
+const worldMapCanvas = document.getElementById('world-map-canvas');
+const worldMapCtx = worldMapCanvas.getContext('2d');
 
 const map = new GameMap();
 const player = new Player();
@@ -28,33 +30,39 @@ let currentZoneId = '';
 let time = 0;
 let camX = 0;
 let camY = 0;
-let viewW = 208;
-let viewH = 290;
+let viewW = 176;
+let viewH = 380;
 let lastFrame = performance.now();
 
 function resizeCanvas() {
   const rect = canvas.parentElement.getBoundingClientRect();
   if (rect.width < 10 || rect.height < 10) return;
-  // 固定邏輯橫向約 13 格磚塊 (208px)，確保手機直式像素顆粒清晰且不拉伸
-  const targetW = 208;
+  // 邏輯橫向約 11 格 (176px)，乘以 RENDER_SCALE=2 → 畫布 352px 寬（每格 32×32 超精細像素！）
+  const logicalW = 176;
   const aspect = rect.height / rect.width;
-  const targetH = Math.max(180, Math.round(targetW * aspect));
-  if (canvas.width !== targetW || canvas.height !== targetH) {
-    canvas.width = targetW;
-    canvas.height = targetH;
+  const logicalH = Math.max(220, Math.round(logicalW * aspect));
+  const pixelW = logicalW * RENDER_SCALE;
+  const pixelH = logicalH * RENDER_SCALE;
+  if (canvas.width !== pixelW || canvas.height !== pixelH) {
+    canvas.width = pixelW;
+    canvas.height = pixelH;
   }
-  viewW = canvas.width;
-  viewH = canvas.height;
+  viewW = logicalW;
+  viewH = logicalH;
   ctx.imageSmoothingEnabled = false;
 }
 
 function getGoalText() {
-  if (bossDefeated) return '已擊敗翡翠守護巨像！可自由探索剩餘的寶箱與迷霧。';
-  const outerOpen = map.getTile(22, 23) === TILE.OPEN_DOOR;
-  const bossOpen = map.getTile(22, 11) === TILE.OPEN_DOOR;
+  if (bossDefeated) {
+    const hasDragon = map.chests.find((c) => c.id === 'boss_dragonblade')?.opened;
+    if (!hasDragon) return '已擊敗巨像！快去祭壇最北端領取「翡翠龍牙劍」。';
+    return '已擊敗翡翠守護巨像！可自由探索剩餘的寶箱與迷霧。';
+  }
+  const outerOpen = map.getTile(28, 26) === TILE.OPEN_DOOR;
+  const bossOpen = map.getTile(28, 12) === TILE.OPEN_DOOR;
   if (bossOpen) return '前往最北端古神祭壇，擊敗「翡翠守護巨像」！';
-  if (outerOpen) return '在聖域取得最後鑰匙，可開啟西側秘寶室或北方祭壇門。';
-  return '前往西側翡翠林與東側破船遺跡尋找古紋鑰匙，開啟北方大門。';
+  if (outerOpen) return '在聖域取得最後鑰匙，開啟西側秘寶室或北方祭壇門。';
+  return '前往西側翡翠林、東側破船遺跡與東南礦坑收集裝備與古紋鑰匙。';
 }
 
 function persistSave(showNotice = false) {
@@ -96,7 +104,10 @@ function startNewGame() {
   persistSave(false);
   ui.startDialog(
     '冒險啟程',
-    ['海風拂面，你甦醒於傳說中的失落之島。', '往北走找「守島長老」聊聊，或先打開東邊的補給寶箱！'],
+    [
+      '海風拂面，你甦醒於失落之島的全螢幕精細像素世界！',
+      '點擊右上角「小地圖」可展開完整世界地圖；往北找「守島長老」聊聊吧。',
+    ],
     () => {
       if (state === GAME_STATE.DIALOG) setState(GAME_STATE.PLAYING);
     }
@@ -141,6 +152,7 @@ function setState(next) {
   ui.syncState(state, {
     player,
     explorePct: map.getExplorePercent(),
+    chestStats: map.getChestStats(),
     playTime,
     saveSummary: state === GAME_STATE.TITLE ? getSaveSummary() : null,
     goalText: getGoalText(),
@@ -150,7 +162,6 @@ function setState(next) {
 function tryInteract() {
   const front = player.getFrontTile();
   const stand = player.getStandingTile();
-  // 先檢查面向格，再檢查腳下（聖泉等），確保手機觸控判定直覺好按
   let hit = map.findInteractable(front.tx, front.ty);
   if (!hit) {
     const adjDirs = [
@@ -174,13 +185,7 @@ function tryInteract() {
     const chest = hit.target;
     chest.opened = true;
     audio.chestOpen();
-    combat.spawnBurst(
-      (chest.tx + 0.5) * TILE_SIZE,
-      (chest.ty + 0.5) * TILE_SIZE,
-      '#ffe16e',
-      16,
-      58
-    );
+    combat.spawnBurst((chest.tx + 0.5) * TILE_SIZE, (chest.ty + 0.5) * TILE_SIZE, '#ffe16e', 18, 60);
 
     const lines = [`打開寶箱！獲得了：${chest.label}。`];
     const rw = chest.rewards || {};
@@ -218,13 +223,7 @@ function tryInteract() {
       player.keys -= 1;
       map.openDoorAt(door.tx, door.ty);
       audio.doorUnlock();
-      combat.spawnBurst(
-        (door.tx + 0.5) * TILE_SIZE,
-        (door.ty + 0.5) * TILE_SIZE,
-        '#f7d66b',
-        18,
-        55
-      );
+      combat.spawnBurst((door.tx + 0.5) * TILE_SIZE, (door.ty + 0.5) * TILE_SIZE, '#f7d66b', 18, 55);
       ui.showToast(`已開啟：${door.name}`, 2.2);
       persistSave(false);
       return true;
@@ -300,13 +299,11 @@ function handlePotion() {
   }
   const healed = player.usePotion();
   audio.healPotion();
-  combat.spawnBurst(player.x, player.y, '#73f79b', 12, 46);
+  combat.spawnBurst(player.x, player.y, '#73f79b', 14, 48);
   combat.spawnFloatText(player.x, player.y - 14, `+${healed}`, '#7bffa3', 9);
   ui.showToast(`回復 ${healed} HP`, 1.4);
   persistSave(false);
-  if (state === GAME_STATE.MENU) {
-    setState(GAME_STATE.MENU);
-  }
+  if (state === GAME_STATE.MENU) setState(GAME_STATE.MENU);
 }
 
 const ui = new UIController({
@@ -321,26 +318,29 @@ const ui = new UIController({
     ui.showToast('已在低語海灘營地甦醒', 1.8);
     persistSave(false);
   },
-  onVictoryContinue: () => {
-    setState(GAME_STATE.PLAYING);
-  },
-  onResume: () => {
-    setState(GAME_STATE.PLAYING);
-  },
+  onVictoryContinue: () => setState(GAME_STATE.PLAYING),
+  onResume: () => setState(GAME_STATE.PLAYING),
   onReturnTitle: () => {
     persistSave(false);
     setState(GAME_STATE.TITLE);
   },
   onSave: () => {
+    if (state === GAME_STATE.PLAYING || state === GAME_STATE.MENU) persistSave(true);
+  },
+  onToggleMap: () => {
     if (state === GAME_STATE.PLAYING || state === GAME_STATE.MENU) {
-      persistSave(true);
+      audio.uiClick();
+      setState(GAME_STATE.MAP);
+    } else if (state === GAME_STATE.MAP) {
+      audio.uiClick();
+      setState(GAME_STATE.PLAYING);
     }
   },
   onToggleMenu: () => {
     if (state === GAME_STATE.PLAYING) {
       audio.uiClick();
       setState(GAME_STATE.MENU);
-    } else if (state === GAME_STATE.MENU) {
+    } else if (state === GAME_STATE.MENU || state === GAME_STATE.MAP) {
       audio.uiClick();
       setState(GAME_STATE.PLAYING);
     }
@@ -351,28 +351,31 @@ const ui = new UIController({
       else startNewGame();
       return;
     }
+    if (state === GAME_STATE.MAP) {
+      audio.uiClick();
+      setState(GAME_STATE.PLAYING);
+      return;
+    }
     if (state === GAME_STATE.DIALOG) {
       ui.advanceDialog();
       return;
     }
     if (state === GAME_STATE.PLAYING) {
-      // 優先檢查是否正在互動（寶箱/門/NPC/石碑/聖泉），否則揮劍攻擊
       if (tryInteract()) return;
-      if (player.startAttack()) {
-        audio.swordSlash();
-      }
+      if (player.startAttack()) audio.swordSlash();
     }
   },
   onButtonB: () => {
+    if (state === GAME_STATE.MAP) {
+      audio.uiClick();
+      setState(GAME_STATE.PLAYING);
+      return;
+    }
     if (state === GAME_STATE.DIALOG) {
       ui.advanceDialog();
       return;
     }
-    if (state === GAME_STATE.MENU) {
-      handlePotion();
-      return;
-    }
-    if (state === GAME_STATE.PLAYING) {
+    if (state === GAME_STATE.MENU || state === GAME_STATE.PLAYING) {
       handlePotion();
     }
   },
@@ -390,7 +393,7 @@ function updateCamera(dt) {
   const maxY = Math.max(0, map.height * TILE_SIZE - viewH);
   const tx = Math.max(0, Math.min(maxX, player.x - viewW / 2));
   const ty = Math.max(0, Math.min(maxY, player.y - viewH / 2));
-  const smooth = 1 - Math.pow(0.0005, dt);
+  const smooth = 1 - Math.pow(0.0004, dt);
   camX += (tx - camX) * smooth;
   camY += (ty - camY) * smooth;
 }
@@ -398,8 +401,7 @@ function updateCamera(dt) {
 function getActiveBoss() {
   const boss = enemies.find((e) => e.isBoss && e.alive);
   if (!boss) return null;
-  if (bossActive) return boss;
-  return null;
+  return bossActive ? boss : null;
 }
 
 function update(dt) {
@@ -408,18 +410,15 @@ function update(dt) {
   combat.updateEffects(dt);
 
   if (state === GAME_STATE.TITLE) {
-    // 標題背景以營地為中心緩慢微幅環視（暫時擴大視野讓背景海岸與營地更明亮完整）
     const maxX = Math.max(0, map.width * TILE_SIZE - viewW);
     const maxY = Math.max(0, map.height * TILE_SIZE - viewH);
-    const swayX = Math.sin(time * 0.45) * 18;
-    camX = Math.max(0, Math.min(maxX, 22.5 * TILE_SIZE - viewW / 2 + swayX));
-    camY = Math.max(0, Math.min(maxY, 34.8 * TILE_SIZE - viewH / 2));
+    const swayX = Math.sin(time * 0.4) * 24;
+    camX = Math.max(0, Math.min(maxX, 28.5 * TILE_SIZE - viewW / 2 + swayX));
+    camY = Math.max(0, Math.min(maxY, 45.8 * TILE_SIZE - viewH / 2));
     return;
   }
 
-  if (state !== GAME_STATE.PLAYING) {
-    return;
-  }
+  if (state !== GAME_STATE.PLAYING) return;
 
   playTime += dt;
   autoSaveTimer += dt;
@@ -434,16 +433,14 @@ function update(dt) {
   player.update(dt, inputVec, map);
   map.updateFog(player.x, player.y);
 
-  // 區域標題切換
   const zone = map.getZoneAt(player.x, player.y);
   if (zone.id !== currentZoneId) {
     currentZoneId = zone.id;
     ui.showZoneBanner(zone.name);
   }
 
-  // 進入北方古神祭壇觸發 Boss 戰
   const boss = enemies.find((e) => e.isBoss && e.alive);
-  if (boss && player.y < 10.6 * TILE_SIZE && player.x > 13.5 * TILE_SIZE && player.x < 30.5 * TILE_SIZE) {
+  if (boss && player.y < 11.6 * TILE_SIZE && player.x > 17.5 * TILE_SIZE && player.x < 38.5 * TILE_SIZE) {
     if (!bossActive) {
       bossActive = true;
       audio.bossRoar();
@@ -461,7 +458,7 @@ function update(dt) {
         return;
       }
     }
-  } else if (boss && player.y > 12.2 * TILE_SIZE) {
+  } else if (boss && player.y > 13.5 * TILE_SIZE) {
     bossActive = false;
   }
 
@@ -470,24 +467,18 @@ function update(dt) {
       ui.showToast(`升級了！LV ${lv}（生命已回滿）`, 2.4);
       persistSave(false);
     },
-    onEnemyDefeated: () => {
-      persistSave(false);
-    },
+    onEnemyDefeated: () => persistSave(false),
     onBossDefeated: () => {
       bossDefeated = true;
       bossActive = false;
       audio.victoryFanfare();
       persistSave(false);
-      setTimeout(() => {
-        setState(GAME_STATE.VICTORY);
-      }, 650);
+      setTimeout(() => setState(GAME_STATE.VICTORY), 650);
     },
   });
 
   combat.updateEnemies(dt, player, enemies, map, bossActive, {
-    onBossPhase2: () => {
-      ui.showToast('巨像進入狂怒狀態！', 2.2);
-    },
+    onBossPhase2: () => ui.showToast('巨像進入狂怒狀態！', 2.2),
     onPlayerHurt: (hp) => {
       if (hp <= 0) {
         audio.gameOver();
@@ -503,16 +494,17 @@ function update(dt) {
 
 function render() {
   const shake = combat.getShakeOffset();
-  const rx = Math.round(camX + shake.x);
-  const ry = Math.round(camY + shake.y);
+  const rx = Math.round((camX + shake.x) * RENDER_SCALE) / RENDER_SCALE;
+  const ry = Math.round((camY + shake.y) * RENDER_SCALE) / RENDER_SCALE;
 
-  ctx.fillStyle = '#101d19';
+  ctx.save();
+  ctx.setTransform(RENDER_SCALE, 0, 0, RENDER_SCALE, 0, 0);
+  ctx.fillStyle = '#0d1915';
   ctx.fillRect(0, 0, viewW, viewH);
 
   const isTitle = state === GAME_STATE.TITLE;
   map.render(ctx, rx, ry, viewW, viewH, time, isTitle);
 
-  // 依 Y 座標排序繪製角色與怪物，呈現正確遮擋前後感
   const actors = [];
   actors.push({ y: player.y, draw: () => drawPlayer(ctx, player, rx, ry, time) });
   for (const e of enemies) {
@@ -530,6 +522,12 @@ function render() {
     map.renderLightingAndFog(ctx, rx, ry, viewW, viewH, time);
     map.renderMinimap(miniCtx, player, time);
   }
+  ctx.restore();
+
+  if (state === GAME_STATE.MAP) {
+    const bossAlive = enemies.some((e) => e.isBoss && e.alive);
+    map.renderWorldMap(worldMapCtx, player, time, bossAlive);
+  }
 }
 
 function loop(now) {
@@ -540,7 +538,6 @@ function loop(now) {
   requestAnimationFrame(loop);
 }
 
-// 初始化
 resizeCanvas();
 window.addEventListener('resize', resizeCanvas);
 map.updateFog(player.x, player.y);

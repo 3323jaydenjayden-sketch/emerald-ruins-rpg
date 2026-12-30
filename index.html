@@ -8,194 +8,214 @@
   />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <meta name="theme-color" content="#1e2421" />
+  <meta name="theme-color" content="#0d1915" />
   <link
     rel="icon"
     type="image/svg+xml"
     href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%23182822'/%3E%3Cpolygon points='8,2 13,6 11,14 5,14 3,6' fill='%233ac977'/%3E%3Cpolygon points='8,2 13,6 8,8' fill='%238ef7b4'/%3E%3C/svg%3E"
   />
-  <title>翡翠遺跡：失落之島 — 復古直式探險 RPG</title>
+  <title>翡翠遺跡：失落之島 — 全螢幕精細像素 RPG</title>
   <meta
     name="description"
-    content="專為手機直式螢幕打造的復古像素風 HTML5 2D 俯視角探險 RPG，含戰爭迷霧、解謎鑰匙、即時動作戰鬥與 8-bit 合成音效。"
+    content="專為手機直式螢幕打造的全螢幕高精細像素風 HTML5 2D 俯視角探險 RPG，含可點擊展開的世界地圖、戰爭迷霧、6階武器與透明觸控按鍵。"
   />
   <link rel="stylesheet" href="./style.css" />
 </head>
 <body>
-  <main id="handheld" class="handheld" aria-label="翡翠遺跡掌機遊戲畫面">
-    <!-- 上方 65%：遊戲主畫面區 -->
-    <section id="screen-zone" class="screen-zone" aria-label="遊戲螢幕">
-      <div class="screen-bezel">
-        <div class="screen-viewport">
-          <canvas id="game-canvas" width="240" height="320" aria-label="主遊戲畫布"></canvas>
+  <main id="game-shell" class="game-shell" aria-label="翡翠遺跡全螢幕遊戲畫面">
+    <!-- 全螢幕主畫布 -->
+    <canvas id="game-canvas" width="352" height="760" aria-label="主遊戲畫布"></canvas>
 
-          <!-- 頂部精簡狀態列 -->
-          <header id="hud" class="hud hidden" aria-label="角色狀態列">
-            <div class="hud-left">
-              <div class="hp-row">
-                <span class="hp-label">HP</span>
-                <div class="hp-bar" role="progressbar" aria-label="生命值">
-                  <div id="hp-fill" class="hp-fill"></div>
-                </div>
-                <span id="hp-text" class="hp-text">40/40</span>
-              </div>
-              <div class="sub-stats">
-                <span id="stat-lv" class="stat-pill">LV1</span>
-                <span class="exp-mini" aria-hidden="true"><span id="exp-fill" class="exp-fill"></span></span>
-                <span id="stat-coin" class="stat-pill">G 0</span>
-                <span id="stat-key" class="stat-pill">鑰 0</span>
-                <span id="stat-pot" class="stat-pill">藥 1</span>
-              </div>
-              <div id="stat-weapon" class="weapon-tag">木劍 · ATK 6</div>
-            </div>
-
-            <div class="hud-right">
-              <div class="minimap-wrap" aria-label="探索小地圖">
-                <canvas id="minimap-canvas" width="66" height="66"></canvas>
-                <div id="explore-pct" class="explore-pct">0%</div>
-              </div>
-            </div>
-          </header>
-
-          <!-- 浮動通知 Toast -->
-          <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
-
-          <!-- 區域標題橫幅 -->
-          <div id="zone-banner" class="zone-banner hidden" aria-live="polite"></div>
-
-          <!-- 底部浮動對話框 -->
-          <div id="dialog-box" class="dialog-box hidden" role="dialog" aria-live="polite">
-            <div id="dialog-speaker" class="dialog-speaker"></div>
-            <p id="dialog-text" class="dialog-text"></p>
-            <div class="dialog-hint">▼ A / 空白鍵繼續</div>
+    <!-- 頂部浮動精簡狀態列（半透明） -->
+    <header id="hud" class="hud hidden" aria-label="角色狀態列">
+      <div class="hud-left">
+        <div class="hp-row">
+          <span class="hp-label">HP</span>
+          <div class="hp-bar" role="progressbar" aria-label="生命值">
+            <div id="hp-fill" class="hp-fill"></div>
           </div>
-
-          <!-- Boss 血條（進入祭壇時顯示） -->
-          <div id="boss-hud" class="boss-hud hidden" aria-label="Boss 血量">
-            <div class="boss-name">翡翠守護巨像</div>
-            <div class="boss-bar">
-              <div id="boss-fill" class="boss-fill"></div>
-            </div>
-          </div>
-
-          <!-- 標題畫面 -->
-          <div id="title-overlay" class="overlay title-overlay">
-            <div class="title-card">
-              <div class="title-badge">PIXEL RPG · 1993 STYLE</div>
-              <h1 class="game-title">翡翠遺跡</h1>
-              <div class="game-subtitle">失 落 之 島</div>
-              <div id="save-summary" class="save-summary hidden"></div>
-              <div class="overlay-actions">
-                <button id="btn-continue" class="pixel-btn primary hidden" type="button">繼續冒險</button>
-                <button id="btn-new-game" class="pixel-btn" type="button">重新開始</button>
-              </div>
-              <p class="controls-tip">
-                觸控：左下方向鍵・A 攻擊/對話・B 補血<br />
-                鍵盤：WASD/方向鍵・空白鍵・E 補血・M 靜音
-              </p>
-            </div>
-          </div>
-
-          <!-- 選單/背包暫停畫面 -->
-          <div id="menu-overlay" class="overlay hidden" role="dialog" aria-label="冒險選單">
-            <div class="panel-card">
-              <h2 class="panel-title">冒險手札</h2>
-              <div id="menu-stats" class="menu-stats"></div>
-              <div class="menu-goal">
-                <strong>目前目標：</strong>
-                <span id="menu-goal-text">集齊古鑰匙，解開北方祭壇並擊敗守護巨像。</span>
-              </div>
-              <div class="overlay-actions compact">
-                <button id="btn-menu-heal" class="pixel-btn primary" type="button">使用藥水 (B)</button>
-                <button id="btn-menu-save" class="pixel-btn" type="button">立即存檔</button>
-                <button id="btn-menu-resume" class="pixel-btn" type="button">返回冒險</button>
-                <button id="btn-menu-title" class="pixel-btn danger" type="button">回標題畫面</button>
-              </div>
-            </div>
-          </div>
-
-          <!-- 死亡重來畫面 -->
-          <div id="gameover-overlay" class="overlay hidden" role="dialog" aria-label="冒險失敗">
-            <div class="panel-card danger-card">
-              <h2 class="panel-title">力盡倒下</h2>
-              <p id="gameover-stats" class="panel-desc"></p>
-              <div class="overlay-actions">
-                <button id="btn-respawn" class="pixel-btn primary" type="button">回到營地再戰</button>
-                <button id="btn-over-restart" class="pixel-btn" type="button">從頭開始</button>
-              </div>
-            </div>
-          </div>
-
-          <!-- 破關結算畫面 -->
-          <div id="victory-overlay" class="overlay hidden" role="dialog" aria-label="破關結算">
-            <div class="panel-card victory-card">
-              <div class="title-badge gold">QUEST CLEAR</div>
-              <h2 class="panel-title">遺跡重見光明</h2>
-              <p class="panel-desc">翡翠守護巨像已然沉睡，海風吹散了千年的迷霧。</p>
-              <div id="victory-stats" class="menu-stats"></div>
-              <div class="overlay-actions">
-                <button id="btn-victory-continue" class="pixel-btn primary" type="button">繼續探索遺跡</button>
-                <button id="btn-victory-new" class="pixel-btn" type="button">重新冒險</button>
-              </div>
-            </div>
-          </div>
+          <span id="hp-text" class="hp-text">48/48</span>
         </div>
-      </div>
-    </section>
 
-    <!-- 下方 35%：掌機風格虛擬手把 -->
-    <section id="controls-zone" class="controls-zone" aria-label="虛擬掌機控制器">
-      <div class="deck-top">
-        <div class="deck-brand">
-          <span class="power-led" id="power-led" aria-hidden="true"></span>
-          <span class="brand-text">EMERALD POCKET</span>
+        <div class="sub-stats">
+          <span id="stat-lv" class="stat-pill">LV1</span>
+          <span class="exp-mini" aria-hidden="true"><span id="exp-fill" class="exp-fill"></span></span>
+          <span id="stat-coin" class="stat-pill">G 0</span>
+          <span id="stat-key" class="stat-pill">鑰 0</span>
+          <span id="stat-pot" class="stat-pill">藥 2</span>
         </div>
-        <div class="deck-utils">
+
+        <div class="weapon-row">
+          <canvas id="weapon-icon-canvas" class="weapon-icon" width="24" height="24" aria-hidden="true"></canvas>
+          <span id="stat-weapon" class="weapon-tag">探險木劍 · ATK 6</span>
+        </div>
+
+        <!-- 精簡半透明工具列 -->
+        <div class="hud-utils" role="toolbar" aria-label="快捷功能">
           <button id="btn-save" class="util-btn" type="button" aria-label="存檔">存檔</button>
           <button id="btn-menu" class="util-btn" type="button" aria-label="選單">選單</button>
           <button id="btn-mute" class="util-btn" type="button" aria-label="切換靜音" aria-pressed="false">音效開</button>
+          <button id="btn-fullscreen" class="util-btn" type="button" aria-label="切換全螢幕">全螢幕</button>
         </div>
       </div>
 
-      <div class="pad-row">
-        <!-- 左側虛擬十字鍵（支援多點觸控與滑動轉向） -->
-        <div id="dpad" class="dpad" role="group" aria-label="方向鍵">
-          <div class="dpad-cross" aria-hidden="true">
-            <div class="dpad-arm dpad-up" data-dir="up">▲</div>
-            <div class="dpad-arm dpad-down" data-dir="down">▼</div>
-            <div class="dpad-arm dpad-left" data-dir="left">◄</div>
-            <div class="dpad-arm dpad-right" data-dir="right">►</div>
-            <div class="dpad-center"></div>
+      <!-- 可點擊展開全島地圖的小地圖 -->
+      <div class="hud-right">
+        <button id="minimap-btn" class="minimap-btn" type="button" aria-label="點擊查看完整世界地圖">
+          <canvas id="minimap-canvas" width="76" height="76"></canvas>
+          <div class="minimap-meta">
+            <span class="minimap-tag">地圖</span>
+            <span id="explore-pct" class="explore-pct">0%</span>
           </div>
-        </div>
+        </button>
+      </div>
+    </header>
 
-        <!-- 中間裝飾揚聲孔 -->
-        <div class="speaker" aria-hidden="true">
-          <span></span><span></span><span></span><span></span>
-          <span></span><span></span><span></span><span></span>
-        </div>
+    <!-- 浮動通知 Toast -->
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-        <!-- 右側 A / B 圓鍵 -->
-        <div class="ab-cluster" role="group" aria-label="動作按鈕">
-          <div class="ab-item ab-b">
-            <button id="btn-b" class="round-btn btn-b" type="button" aria-label="B 鍵補血或返回">
-              <span class="btn-glyph">B</span>
-            </button>
-            <span class="btn-caption">補血/返回</span>
-          </div>
-          <div class="ab-item ab-a">
-            <button id="btn-a" class="round-btn btn-a" type="button" aria-label="A 鍵攻擊或互動">
-              <span class="btn-glyph">A</span>
-            </button>
-            <span class="btn-caption">攻擊/互動</span>
-          </div>
+    <!-- 區域標題橫幅 -->
+    <div id="zone-banner" class="zone-banner hidden" aria-live="polite"></div>
+
+    <!-- Boss 血條（進入祭壇時顯示） -->
+    <div id="boss-hud" class="boss-hud hidden" aria-label="Boss 血量">
+      <div class="boss-name">翡翠守護巨像</div>
+      <div class="boss-bar">
+        <div id="boss-fill" class="boss-fill"></div>
+      </div>
+    </div>
+
+    <!-- 底部透明浮動虛擬按鍵（直接疊加於遊戲畫面上） -->
+    <section id="touch-layer" class="touch-layer hidden" aria-label="透明虛擬觸控按鍵">
+      <!-- 左下：透明虛擬十字鍵 -->
+      <div id="dpad" class="dpad" role="group" aria-label="方向鍵">
+        <div class="dpad-cross" aria-hidden="true">
+          <div class="dpad-arm dpad-up" data-dir="up">▲</div>
+          <div class="dpad-arm dpad-down" data-dir="down">▼</div>
+          <div class="dpad-arm dpad-left" data-dir="left">◄</div>
+          <div class="dpad-arm dpad-right" data-dir="right">►</div>
+          <div class="dpad-center"></div>
         </div>
       </div>
 
-      <div class="deck-bottom" aria-hidden="true">
-        <span class="deck-hint">支援多點觸控 · 可邊移動邊攻擊</span>
+      <!-- 右下：透明 A / B 按鍵 -->
+      <div class="ab-cluster" role="group" aria-label="動作按鈕">
+        <div class="ab-item ab-b">
+          <button id="btn-b" class="round-btn btn-b" type="button" aria-label="B 鍵補血或返回">
+            <span class="btn-glyph">B</span>
+          </button>
+          <span class="btn-caption">補血</span>
+        </div>
+        <div class="ab-item ab-a">
+          <button id="btn-a" class="round-btn btn-a" type="button" aria-label="A 鍵攻擊或互動">
+            <span class="btn-glyph">A</span>
+          </button>
+          <span class="btn-caption">攻擊</span>
+        </div>
       </div>
     </section>
+
+    <!-- 底部浮動對話框 -->
+    <div id="dialog-box" class="dialog-box hidden" role="dialog" aria-live="polite">
+      <div id="dialog-speaker" class="dialog-speaker"></div>
+      <p id="dialog-text" class="dialog-text"></p>
+      <div class="dialog-hint">▼ 點擊 / A 繼續</div>
+    </div>
+
+    <!-- 標題畫面 -->
+    <div id="title-overlay" class="overlay title-overlay">
+      <div class="title-card">
+        <div class="title-badge">HD PIXEL RPG · FULLSCREEN</div>
+        <h1 class="game-title">翡翠遺跡</h1>
+        <div class="game-subtitle">失 落 之 島</div>
+        <div id="save-summary" class="save-summary hidden"></div>
+        <div class="overlay-actions">
+          <button id="btn-continue" class="pixel-btn primary hidden" type="button">繼續冒險</button>
+          <button id="btn-new-game" class="pixel-btn" type="button">開始冒險</button>
+        </div>
+        <p class="controls-tip">
+          透明觸控：左下方向鍵・A 攻擊/互動・B 補血・點小地圖開全圖<br />
+          鍵盤：WASD/方向鍵・空白鍵・E 補血・Tab 地圖・M 靜音
+        </p>
+      </div>
+    </div>
+
+    <!-- 可點擊展開的全螢幕世界地圖視窗 -->
+    <div id="map-overlay" class="overlay hidden" role="dialog" aria-label="全島探索地圖">
+      <div class="panel-card map-card">
+        <div class="map-header">
+          <h2 class="panel-title map-title">失落之島 · 探索地圖</h2>
+          <button id="btn-map-close" class="map-close-btn" type="button" aria-label="關閉地圖">✕</button>
+        </div>
+
+        <div class="map-canvas-wrap">
+          <canvas id="world-map-canvas" width="336" height="336" aria-label="完整島嶼地圖"></canvas>
+        </div>
+
+        <div class="map-progress-row">
+          <span id="map-explore-label">探索進度 0%</span>
+          <span id="map-chest-label">寶箱 0/15</span>
+          <span id="map-key-label">鑰匙 0</span>
+        </div>
+
+        <div class="map-legend" aria-label="地圖圖例">
+          <span><i class="dot dot-player"></i>位置</span>
+          <span><i class="dot dot-chest"></i>寶箱</span>
+          <span><i class="dot dot-door"></i>鎖門</span>
+          <span><i class="dot dot-spring"></i>聖泉</span>
+          <span><i class="dot dot-npc"></i>NPC</span>
+          <span><i class="dot dot-tablet"></i>石碑</span>
+          <span><i class="dot dot-boss"></i>巨像</span>
+        </div>
+
+        <button id="btn-map-resume" class="pixel-btn primary" type="button">返回冒險</button>
+      </div>
+    </div>
+
+    <!-- 選單/背包暫停畫面 -->
+    <div id="menu-overlay" class="overlay hidden" role="dialog" aria-label="冒險選單">
+      <div class="panel-card">
+        <h2 class="panel-title">冒險手札</h2>
+        <div id="menu-stats" class="menu-stats"></div>
+        <div class="menu-goal">
+          <strong>目前目標：</strong>
+          <span id="menu-goal-text">集齊古紋鑰匙，解開北方祭壇並擊敗守護巨像。</span>
+        </div>
+        <div class="overlay-actions compact">
+          <button id="btn-menu-map" class="pixel-btn" type="button">開啟世界地圖</button>
+          <button id="btn-menu-heal" class="pixel-btn primary" type="button">使用藥水 (B)</button>
+          <button id="btn-menu-save" class="pixel-btn" type="button">立即存檔</button>
+          <button id="btn-menu-resume" class="pixel-btn" type="button">返回冒險</button>
+          <button id="btn-menu-title" class="pixel-btn danger" type="button">回標題畫面</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 死亡重來畫面 -->
+    <div id="gameover-overlay" class="overlay hidden" role="dialog" aria-label="冒險失敗">
+      <div class="panel-card danger-card">
+        <h2 class="panel-title">力盡倒下</h2>
+        <p id="gameover-stats" class="panel-desc"></p>
+        <div class="overlay-actions">
+          <button id="btn-respawn" class="pixel-btn primary" type="button">回到營地再戰</button>
+          <button id="btn-over-restart" class="pixel-btn" type="button">從頭開始</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 破關結算畫面 -->
+    <div id="victory-overlay" class="overlay hidden" role="dialog" aria-label="破關結算">
+      <div class="panel-card victory-card">
+        <div class="title-badge gold">QUEST CLEAR</div>
+        <h2 class="panel-title">遺跡重見光明</h2>
+        <p class="panel-desc">翡翠守護巨像已然沉睡！別忘了祭壇最北側還封存著傳說的「翡翠龍牙劍」。</p>
+        <div id="victory-stats" class="menu-stats"></div>
+        <div class="overlay-actions">
+          <button id="btn-victory-continue" class="pixel-btn primary" type="button">繼續探索遺跡</button>
+          <button id="btn-victory-new" class="pixel-btn" type="button">重新冒險</button>
+        </div>
+      </div>
+    </div>
   </main>
 
   <script type="module" src="./src/main.js"></script>

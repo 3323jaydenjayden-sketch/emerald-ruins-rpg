@@ -7,10 +7,10 @@ export class Player {
   }
 
   reset() {
-    this.x = 22.5 * TILE_SIZE;
-    this.y = 37.2 * TILE_SIZE;
-    this.spawnX = 22.5 * TILE_SIZE;
-    this.spawnY = 37.2 * TILE_SIZE;
+    this.x = 28.5 * TILE_SIZE;
+    this.y = 48.2 * TILE_SIZE;
+    this.spawnX = 28.5 * TILE_SIZE;
+    this.spawnY = 48.2 * TILE_SIZE;
     this.facing = 'up';
     this.speed = 76;
     this.radius = 4.6;
@@ -19,13 +19,13 @@ export class Player {
     this.level = 1;
     this.exp = 0;
     this.nextExp = 35;
-    this.maxHp = 44;
-    this.hp = 44;
+    this.maxHp = 48;
+    this.hp = 48;
     this.baseAtk = 6;
     this.weaponIndex = 0;
     this.coins = 0;
     this.keys = 0;
-    this.potions = 1;
+    this.potions = 2;
 
     // 動作與受擊狀態
     this.moving = false;
@@ -33,6 +33,7 @@ export class Player {
     this.attackTimer = 0;
     this.attackDuration = 0.2;
     this.attackCooldown = 0;
+    this.slashFlip = 1;
     this.attackHitIds = new Set();
     this.invuln = 0;
     this.knockVx = 0;
@@ -72,7 +73,8 @@ export class Player {
   startAttack() {
     if (this.attackCooldown > 0) return false;
     this.attackTimer = this.attackDuration;
-    this.attackCooldown = 0.27;
+    this.attackCooldown = 0.26;
+    this.slashFlip *= -1;
     this.attackHitIds.clear();
     return true;
   }
